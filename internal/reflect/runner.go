@@ -3,11 +3,14 @@ package reflect
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 
 	"github.com/lengzhao/evolution/internal/config"
+	"github.com/lengzhao/evolution/internal/guard"
+	"github.com/lengzhao/evolution/internal/log"
 	"github.com/lengzhao/evolution/internal/prompt"
 	"github.com/lengzhao/evolution/internal/skill"
 	"github.com/lengzhao/evolution/internal/store"
@@ -18,6 +21,7 @@ type Options struct {
 	Mode           string
 	CheckThreshold bool
 	DryRun         bool
+	SessionID      string
 }
 
 // Runner orchestrates runtime reflection.
@@ -41,7 +45,7 @@ type ExecClaude = execClaude
 
 func (execClaude) Run(ctx context.Context, prompt string) (string, error) {
 	cmd := exec.CommandContext(ctx, "claude", "-p", prompt, "--output-format", "json")
-	cmd.Env = os.Environ()
+	cmd.Env = guard.EnvironWithSuppress(os.Environ())
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("claude -p: %w", err)
@@ -73,9 +77,25 @@ func (r *Runner) Close() error {
 func (r *Runner) Run(ctx context.Context, opts Options) error {
 	defer r.store.Close()
 
-	sessionID, err := r.store.LatestSessionID(ctx)
-	if err != nil {
-		return err
+	if !opts.DryRun {
+		release, err := guard.Acquire(r.cfg.EvolutionDir())
+		if errors.Is(err, guard.ErrBusy) {
+			log.Append(r.cfg.LogPath, "INFO", "reflect skipped: evolution already running")
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
+
+	sessionID := opts.SessionID
+	if sessionID == "" {
+		var err error
+		sessionID, err = r.store.LatestSessionID(ctx)
+		if err != nil {
+			return err
+		}
 	}
 	if sessionID == "" {
 		return nil

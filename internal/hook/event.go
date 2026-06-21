@@ -81,7 +81,46 @@ func ParsePostToolBatch(body []byte) ([]store.Trace, error) {
 			Success:       !(ev.Error || ev.IsError),
 		})
 	}
-	return out, nil
+	return FilterSelfTraces(out), nil
+}
+
+// FilterSelfTraces removes tool calls triggered by evolution itself.
+func FilterSelfTraces(traces []store.Trace) []store.Trace {
+	if len(traces) == 0 {
+		return traces
+	}
+	out := make([]store.Trace, 0, len(traces))
+	for _, tr := range traces {
+		if !IsSelfReferential(tr) {
+			out = append(out, tr)
+		}
+	}
+	return out
+}
+
+// IsSelfReferential reports whether a trace was produced by evolution CLI/hooks.
+func IsSelfReferential(tr store.Trace) bool {
+	text := strings.ToLower(tr.InputSummary + " " + tr.OutputSummary)
+	markers := []string{
+		" evolution ",
+		"/evolution",
+		"evolution reflect",
+		"evolution hook",
+		"evolution trace",
+		"evolution evolve",
+		"evolution archive",
+		"evolution-plugin/bin/evolution",
+		"claude-code-evolution",
+		"/evolution:evolve",
+	}
+	// Pad for boundary checks on short strings.
+	padded := " " + text + " "
+	for _, m := range markers {
+		if strings.Contains(padded, m) {
+			return true
+		}
+	}
+	return false
 }
 
 // ParseSessionEnd extracts session summary from SessionEnd hook payload.

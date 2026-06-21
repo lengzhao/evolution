@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/evolution\" trace ingest --event PostToolBatch && \"${CLAUDE_PLUGIN_ROOT}/bin/evolution\" reflect --mode incremental --check-threshold"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/evolution\" hook post-tool-batch"
           }
         ]
       }
@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/evolution\" trace ingest --event SessionEnd && \"${CLAUDE_PLUGIN_ROOT}/bin/evolution\" archive"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/evolution\" hook session-end"
           }
         ]
       }

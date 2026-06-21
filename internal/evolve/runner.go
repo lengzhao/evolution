@@ -3,9 +3,12 @@ package evolve
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/lengzhao/evolution/internal/config"
+	"github.com/lengzhao/evolution/internal/guard"
+	"github.com/lengzhao/evolution/internal/log"
 	"github.com/lengzhao/evolution/internal/prompt"
 	"github.com/lengzhao/evolution/internal/reflect"
 	"github.com/lengzhao/evolution/internal/skill"
@@ -46,6 +49,18 @@ func NewRunner(cfg *config.Config) (*Runner, error) {
 // Run executes offline evolution iterations.
 func (r *Runner) Run(ctx context.Context, opts Options) error {
 	defer r.store.Close()
+
+	if !opts.DryRun {
+		release, err := guard.Acquire(r.cfg.EvolutionDir())
+		if errors.Is(err, guard.ErrBusy) {
+			log.Append(r.cfg.LogPath, "INFO", "evolve skipped: evolution already running")
+			return fmt.Errorf("evolution already running")
+		}
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
 
 	current, err := r.writer.ReadSkill(opts.SkillName)
 	if err != nil {

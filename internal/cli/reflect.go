@@ -15,6 +15,7 @@ func newReflectCmd() *cobra.Command {
 		mode           string
 		checkThreshold bool
 		dryRun         bool
+		sessionID      string
 	)
 
 	cmd := &cobra.Command{
@@ -33,12 +34,14 @@ func newReflectCmd() *cobra.Command {
 				Mode:           mode,
 				CheckThreshold: checkThreshold,
 				DryRun:         dryRun,
+				SessionID:      sessionID,
 			})
 		},
 	}
 	cmd.Flags().StringVar(&mode, "mode", "incremental", "reflect mode: incremental or archive")
 	cmd.Flags().BoolVar(&checkThreshold, "check-threshold", false, "only reflect when tool call threshold is reached")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print prompt without calling claude")
+	cmd.Flags().StringVar(&sessionID, "session-id", "", "session to reflect on (default: most recent trace)")
 	return cmd
 }
 
@@ -56,6 +59,9 @@ func runArchive(ctx context.Context) error {
 	cfg, err := config.Load(projectDir())
 	if err != nil {
 		return err
+	}
+	if !cfg.ReflectOnSessionEnd {
+		return nil
 	}
 	runner, err := reflect.NewRunner(cfg)
 	if err != nil {

@@ -34,7 +34,24 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := s.configure(ctx); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return s, nil
+}
+
+func (s *Store) configure(ctx context.Context) error {
+	pragmas := []string{
+		`PRAGMA journal_mode=WAL`,
+		`PRAGMA busy_timeout=5000`,
+	}
+	for _, p := range pragmas {
+		if _, err := s.db.ExecContext(ctx, p); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) migrate(ctx context.Context) error {
@@ -91,11 +108,11 @@ func (s *Store) SessionToolCount(ctx context.Context, sessionID string) (int, er
 	return count, err
 }
 
-// LatestSessionID returns the most recently updated session id.
+// LatestSessionID returns the session id of the most recent trace.
 func (s *Store) LatestSessionID(ctx context.Context) (string, error) {
 	var id string
 	err := s.db.QueryRowContext(ctx, `
-		SELECT session_id FROM sessions ORDER BY tool_count DESC, session_id DESC LIMIT 1`).Scan(&id)
+		SELECT session_id FROM traces ORDER BY id DESC LIMIT 1`).Scan(&id)
 	if err == sql.ErrNoRows {
 		return "", nil
 	}

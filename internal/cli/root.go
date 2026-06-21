@@ -26,6 +26,7 @@ func NewRootCmd() *cobra.Command {
 func init() {
 	rootCmd.AddCommand(
 		newTraceCmd(),
+		newHookCmd(),
 		newReflectCmd(),
 		newArchiveCmd(),
 		newSkillCmd(),
