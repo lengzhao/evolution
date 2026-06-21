@@ -1,0 +1,33 @@
+{
+  "name": "@lengzhao/claude-code-evolution",
+  "version": "0.1.0",
+  "description": "Claude Code plugin: Hermes-style self-evolving skills",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lengzhao/evolution.git",
+    "directory": "evolution-plugin"
+  },
+  "bugs": {
+    "url": "https://github.com/lengzhao/evolution/issues"
+  },
+  "homepage": "https://github.com/lengzhao/evolution#readme",
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    ".claude-plugin",
+    "hooks",
+    "skills",
+    "prompts",
+    "settings.json",
+    "scripts",
+    "bin"
+  ],
+  "scripts": {
+    "postinstall": "node scripts/postinstall.js"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

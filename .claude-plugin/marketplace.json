@@ -1,0 +1,23 @@
+{
+  "name": "lengzhao-evolution",
+  "owner": {
+    "name": "lengzhao",
+    "url": "https://github.com/lengzhao"
+  },
+  "metadata": {
+    "description": "Self-evolving Claude Code plugins (Hermes-style skill learning)",
+    "homepage": "https://github.com/lengzhao/evolution"
+  },
+  "plugins": [
+    {
+      "name": "evolution",
+      "description": "Runtime trace collection, incremental skill learning, and offline evolution",
+      "version": "0.1.0",
+      "source": {
+        "source": "npm",
+        "package": "@lengzhao/claude-code-evolution",
+        "version": "0.1.0"
+      }
+    }
+  ]
+}
