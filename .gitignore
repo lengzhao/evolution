@@ -1,6 +1,24 @@
+# Evolution plugin
 evolution-plugin/bin/evolution
 *.db
 *.db-journal
 .DS_Store
 /bin/
 /dist/
+
+# Go (https://github.com/github/gitignore/blob/main/Golang/Go.gitignore)
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.*
+*.coverprofile
+profile.cov
+go.work
+go.work.sum
+
+# env file
+.env
