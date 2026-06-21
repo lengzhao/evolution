@@ -1,0 +1,6 @@
+evolution-plugin/bin/evolution
+*.db
+*.db-journal
+.DS_Store
+/bin/
+/dist/

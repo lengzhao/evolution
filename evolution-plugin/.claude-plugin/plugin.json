@@ -1,0 +1,8 @@
+{
+  "name": "evolution",
+  "description": "Self-evolving skills for Claude Code — Hermes-style runtime learning and offline optimization",
+  "version": "0.1.0",
+  "author": {
+    "name": "lengzhao"
+  }
+}

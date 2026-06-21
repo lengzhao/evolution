@@ -1,0 +1,10 @@
+{
+  "evolution": {
+    "tool_call_threshold": 15,
+    "skills_dir": ".claude/skills/agent_created",
+    "history_dir": ".claude/evolution/history",
+    "db_path": ".claude/evolution/traces.db",
+    "max_skill_size_bytes": 15360,
+    "reflect_on_session_end": true
+  }
+}
