@@ -15,6 +15,7 @@ func newReflectCmd() *cobra.Command {
 		mode           string
 		checkThreshold bool
 		dryRun         bool
+		force          bool
 		sessionID      string
 	)
 
@@ -35,12 +36,14 @@ func newReflectCmd() *cobra.Command {
 				CheckThreshold: checkThreshold,
 				DryRun:         dryRun,
 				SessionID:      sessionID,
+				Force:          force,
 			})
 		},
 	}
 	cmd.Flags().StringVar(&mode, "mode", "incremental", "reflect mode: incremental or archive")
 	cmd.Flags().BoolVar(&checkThreshold, "check-threshold", false, "only reflect when tool call threshold is reached")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print prompt without calling claude")
+	cmd.Flags().BoolVar(&force, "force", false, "allow overwriting user-authored skills")
 	cmd.Flags().StringVar(&sessionID, "session-id", "", "session to reflect on (default: most recent trace)")
 	return cmd
 }

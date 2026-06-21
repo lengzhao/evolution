@@ -22,6 +22,7 @@ type Options struct {
 	CheckThreshold bool
 	DryRun         bool
 	SessionID      string
+	Force          bool
 }
 
 // Runner orchestrates runtime reflection.
@@ -62,7 +63,12 @@ func NewRunner(cfg *config.Config) (*Runner, error) {
 	return &Runner{
 		cfg:    cfg,
 		store:  s,
-		writer: &skill.Writer{SkillsDir: cfg.SkillsDir, HistoryDir: cfg.HistoryDir, MaxBytes: cfg.MaxSkillSizeBytes},
+		writer: &skill.Writer{
+			SkillsDir:                cfg.SkillsDir,
+			HistoryDir:               cfg.HistoryDir,
+			MaxBytes:                 cfg.MaxSkillSizeBytes,
+			AllowOverwriteUserSkills: cfg.AllowOverwriteUserSkills,
+		},
 		renderer: &prompt.Renderer{PluginRoot: cfg.PluginRoot},
 		claude: execClaude{},
 	}, nil
@@ -148,7 +154,7 @@ func (r *Runner) Run(ctx context.Context, opts Options) error {
 		return err
 	}
 
-	return r.applyClaudeOutput(out, sessionID)
+	return r.applyClaudeOutput(out, sessionID, opts.Force)
 }
 
 type claudeAction struct {
@@ -157,7 +163,7 @@ type claudeAction struct {
 	Content   string `json:"content"`
 }
 
-func (r *Runner) applyClaudeOutput(raw, sessionID string) error {
+func (r *Runner) applyClaudeOutput(raw, sessionID string, force bool) error {
 	var action claudeAction
 	if err := json.Unmarshal([]byte(raw), &action); err != nil {
 		// claude json output may wrap result
@@ -176,7 +182,7 @@ func (r *Runner) applyClaudeOutput(raw, sessionID string) error {
 	if action.Action == "skip" || action.SkillName == "" || action.Content == "" {
 		return nil
 	}
-	if err := r.writer.Apply(action.SkillName, action.Content); err != nil {
+	if err := r.writer.Apply(action.SkillName, action.Content, force); err != nil {
 		return err
 	}
 	return r.store.SaveSkillVersion(context.Background(), action.SkillName, action.Content, sessionID)

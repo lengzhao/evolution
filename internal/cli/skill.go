@@ -18,6 +18,7 @@ func newSkillCmd() *cobra.Command {
 	var fromFile string
 	var fromStdin bool
 	var dryRun bool
+	var force bool
 	var name string
 
 	apply := &cobra.Command{
@@ -28,7 +29,7 @@ func newSkillCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			w := &skill.Writer{SkillsDir: cfg.SkillsDir, HistoryDir: cfg.HistoryDir, MaxBytes: cfg.MaxSkillSizeBytes}
+			w := newSkillWriter(cfg)
 
 			skillName := name
 			if skillName == "" && len(args) > 0 {
@@ -54,16 +55,26 @@ func newSkillCmd() *cobra.Command {
 				fmt.Fprintf(os.Stdout, "would apply skill %s (%d bytes)\n", skillName, len(content))
 				return nil
 			}
-			return w.Apply(skillName, string(content))
+			return w.Apply(skillName, string(content), force)
 		},
 	}
 	apply.Flags().StringVar(&fromFile, "from", "", "read skill content from file")
 	apply.Flags().BoolVar(&fromStdin, "from-stdin", false, "read skill content from stdin")
 	apply.Flags().BoolVar(&dryRun, "dry-run", false, "preview without writing")
+	apply.Flags().BoolVar(&force, "force", false, "overwrite user-authored skills")
 	apply.Flags().StringVar(&name, "name", "", "skill name")
 
 	cmd.AddCommand(apply)
 	return cmd
+}
+
+func newSkillWriter(cfg *config.Config) *skill.Writer {
+	return &skill.Writer{
+		SkillsDir:                cfg.SkillsDir,
+		HistoryDir:               cfg.HistoryDir,
+		MaxBytes:                 cfg.MaxSkillSizeBytes,
+		AllowOverwriteUserSkills: cfg.AllowOverwriteUserSkills,
+	}
 }
 
 func newSnapshotCmd() *cobra.Command {
@@ -78,7 +89,7 @@ func newSnapshotCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			w := &skill.Writer{SkillsDir: cfg.SkillsDir, HistoryDir: cfg.HistoryDir, MaxBytes: cfg.MaxSkillSizeBytes}
+			w := newSkillWriter(cfg)
 
 			names := []string{}
 			if all {
@@ -123,7 +134,7 @@ func newRollbackCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			w := &skill.Writer{SkillsDir: cfg.SkillsDir, HistoryDir: cfg.HistoryDir, MaxBytes: cfg.MaxSkillSizeBytes}
+			w := newSkillWriter(cfg)
 			if err := w.Rollback(skillName); err != nil {
 				return err
 			}
@@ -144,7 +155,7 @@ func newListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			w := &skill.Writer{SkillsDir: cfg.SkillsDir, HistoryDir: cfg.HistoryDir, MaxBytes: cfg.MaxSkillSizeBytes}
+			w := newSkillWriter(cfg)
 			names, err := w.List()
 			if err != nil {
 				return err

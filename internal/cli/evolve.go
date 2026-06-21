@@ -6,7 +6,6 @@ import (
 	"github.com/lengzhao/evolution/internal/config"
 	"github.com/lengzhao/evolution/internal/evolve"
 	"github.com/lengzhao/evolution/internal/prompt"
-	"github.com/lengzhao/evolution/internal/skill"
 	"github.com/spf13/cobra"
 )
 
@@ -15,6 +14,7 @@ func newEvolveCmd() *cobra.Command {
 		skillName  string
 		iterations int
 		dryRun     bool
+		force      bool
 	)
 
 	cmd := &cobra.Command{
@@ -36,12 +36,14 @@ func newEvolveCmd() *cobra.Command {
 				SkillName:  skillName,
 				Iterations: iterations,
 				DryRun:     dryRun,
+				Force:      force,
 			})
 		},
 	}
 	cmd.Flags().StringVar(&skillName, "skill", "", "skill name to evolve")
 	cmd.Flags().IntVar(&iterations, "iterations", 1, "number of evolution iterations")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "preview without writing")
+	cmd.Flags().BoolVar(&force, "force", false, "allow overwriting user-authored skills")
 	return cmd
 }
 
@@ -71,7 +73,7 @@ func newPromptCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			w := &skill.Writer{SkillsDir: cfg.SkillsDir, HistoryDir: cfg.HistoryDir, MaxBytes: cfg.MaxSkillSizeBytes}
+			w := newSkillWriter(cfg)
 			names, _ := w.List()
 			data, err := prompt.NewReflectData(traces, names, cfg.ToolCallThreshold)
 			if err != nil {

@@ -39,7 +39,7 @@ npm install @lengzhao/claude-code-evolution
 
 - **Runtime learning**: PostToolBatch hook collects traces; every 15 tool calls triggers reflection via `claude -p`
 - **Session archive**: SessionEnd hook archives session summary
-- **Auto skills**: Writes to `.claude/skills/agent_created/` with snapshot rollback
+- **Auto skills**: Writes to `.claude/skills/<name>/` (discoverable by Claude Code) with snapshot rollback
 - **Offline evolve**: Multi-iteration skill optimization from trace history
 
 ## CLI
@@ -68,7 +68,9 @@ See [docs/RELEASING.md](docs/RELEASING.md) for publish workflow.
 
 ## Architecture
 
-See [design doc](docs/plans/2026-06-21-evolution-plugin-design.md).
+See [architecture & flow doc](docs/ARCHITECTURE.md) (detailed, implementation-aligned).
+
+Design spec: [docs/plans/2026-06-21-evolution-plugin-design.md](docs/plans/2026-06-21-evolution-plugin-design.md).
 
 ## License
 

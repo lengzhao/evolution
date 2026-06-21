@@ -20,6 +20,7 @@ type Options struct {
 	SkillName  string
 	Iterations int
 	DryRun     bool
+	Force      bool
 }
 
 // Runner runs multi-iteration skill evolution.
@@ -40,7 +41,12 @@ func NewRunner(cfg *config.Config) (*Runner, error) {
 	return &Runner{
 		cfg:      cfg,
 		store:    s,
-		writer:   &skill.Writer{SkillsDir: cfg.SkillsDir, HistoryDir: cfg.HistoryDir, MaxBytes: cfg.MaxSkillSizeBytes},
+		writer: &skill.Writer{
+			SkillsDir:                cfg.SkillsDir,
+			HistoryDir:               cfg.HistoryDir,
+			MaxBytes:                 cfg.MaxSkillSizeBytes,
+			AllowOverwriteUserSkills: cfg.AllowOverwriteUserSkills,
+		},
 		renderer: &prompt.Renderer{PluginRoot: cfg.PluginRoot},
 		claude:   reflect.ExecClaude{},
 	}, nil
@@ -104,7 +110,7 @@ func (r *Runner) Run(ctx context.Context, opts Options) error {
 	if opts.DryRun {
 		return nil
 	}
-	return r.writer.Apply(opts.SkillName, best)
+	return r.writer.Apply(opts.SkillName, best, opts.Force)
 }
 
 func mustJSON(v any) string {

@@ -10,7 +10,7 @@ import (
 const (
 	DefaultThreshold    = 15
 	DefaultMaxSkillSize = 15360
-	DefaultSkillsDir    = ".claude/skills/agent_created"
+	DefaultSkillsDir    = ".claude/skills"
 	DefaultHistoryDir   = ".claude/evolution/history"
 	DefaultDBPath       = ".claude/evolution/traces.db"
 	DefaultLogPath      = ".claude/evolution/evolution.log"
@@ -25,8 +25,9 @@ type Config struct {
 	SkillsDir           string `json:"skills_dir"`
 	HistoryDir          string `json:"history_dir"`
 	DBPath              string `json:"db_path"`
-	MaxSkillSizeBytes   int    `json:"max_skill_size_bytes"`
-	ReflectOnSessionEnd bool   `json:"reflect_on_session_end"`
+	MaxSkillSizeBytes         int    `json:"max_skill_size_bytes"`
+	ReflectOnSessionEnd       bool   `json:"reflect_on_session_end"`
+	AllowOverwriteUserSkills  bool   `json:"allow_overwrite_user_skills"`
 }
 
 // Load reads config for the given project directory.
@@ -83,6 +84,9 @@ func mergePluginSettings(cfg *Config, pluginRoot string) {
 	if err := json.Unmarshal(raw.Evolution, &keys); err == nil {
 		if _, ok := keys["reflect_on_session_end"]; ok {
 			cfg.ReflectOnSessionEnd = partial.ReflectOnSessionEnd
+		}
+		if _, ok := keys["allow_overwrite_user_skills"]; ok {
+			cfg.AllowOverwriteUserSkills = partial.AllowOverwriteUserSkills
 		}
 	}
 }

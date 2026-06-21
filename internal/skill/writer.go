@@ -14,15 +14,17 @@ import (
 
 var frontmatterRe = regexp.MustCompile(`(?s)^---\n(.*?)\n---\n`)
 
-// Writer manages skill files under agent_created with snapshots.
+// Writer manages evolved skill files under .claude/skills/ with snapshots.
 type Writer struct {
-	SkillsDir  string
-	HistoryDir string
-	MaxBytes   int
+	SkillsDir                string
+	HistoryDir               string
+	MaxBytes                 int
+	AllowOverwriteUserSkills bool
 }
 
-// Apply writes skill content to agent_created/<name>/SKILL.md after snapshot.
-func (w *Writer) Apply(name, content string) error {
+// Apply writes skill content to skills/<name>/SKILL.md after snapshot.
+// force allows overwriting a user-authored skill for this call (CLI --force).
+func (w *Writer) Apply(name, content string, force bool) error {
 	if err := w.validate(name, content); err != nil {
 		return err
 	}
@@ -31,6 +33,9 @@ func (w *Writer) Apply(name, content string) error {
 		return err
 	}
 	if data, err := os.ReadFile(skillPath); err == nil {
+		if !isEvolvedSkill(string(data)) && !force && !w.AllowOverwriteUserSkills {
+			return fmt.Errorf("refusing to overwrite user-authored skill %s (use --force or set allow_overwrite_user_skills in config)", name)
+		}
 		if err := w.snapshot(name, string(data)); err != nil {
 			return err
 		}
@@ -100,7 +105,7 @@ func (w *Writer) Rollback(name string) error {
 	return os.WriteFile(skillPath, data, 0o644)
 }
 
-// List returns skill names in agent_created.
+// List returns evolution-managed skill names (frontmatter contains evolution_version).
 func (w *Writer) List() ([]string, error) {
 	entries, err := os.ReadDir(w.SkillsDir)
 	if err != nil {
@@ -111,15 +116,33 @@ func (w *Writer) List() ([]string, error) {
 	}
 	var names []string
 	for _, e := range entries {
-		if e.IsDir() {
-			names = append(names, e.Name())
+		if !e.IsDir() {
+			continue
 		}
+		content, err := w.ReadSkill(e.Name())
+		if err != nil || !isEvolvedSkill(content) {
+			continue
+		}
+		names = append(names, e.Name())
 	}
 	return names, nil
 }
 
+func isEvolvedSkill(content string) bool {
+	return strings.Contains(content, "evolution_version:")
+}
+
 func ensureFrontmatter(name, content string) string {
 	if frontmatterRe.MatchString(content) {
+		if !isEvolvedSkill(content) {
+			// Patch existing frontmatter to mark as evolution-managed.
+			sub := frontmatterRe.FindStringSubmatch(content)
+			if len(sub) >= 2 {
+				body := content[len(sub[0]):]
+				patched := sub[1] + "evolution_version: 1\n"
+				return fmt.Sprintf("---\n%s---\n%s", patched, body)
+			}
+		}
 		return content
 	}
 	meta := map[string]any{
