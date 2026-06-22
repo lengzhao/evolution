@@ -85,6 +85,7 @@ func (r *Runner) Run(ctx context.Context, opts Options) error {
 			"Content":     best,
 			"Iteration":   i + 1,
 			"TracesJSON":  mustJSON(traces),
+			"TasksJSON":   mustJSON(prompt.BuildTaskGroups(traces)),
 		}
 		rendered, err := r.renderer.Render("evolve-skill", data)
 		if err != nil {

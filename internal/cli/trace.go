@@ -30,7 +30,7 @@ func newTraceCmd() *cobra.Command {
 			return runTraceIngest(cmd.Context(), event, os.Stdin, strict)
 		},
 	}
-	ingest.Flags().StringVar(&event, "event", "", "hook event name (PostToolBatch, SessionEnd)")
+	ingest.Flags().StringVar(&event, "event", "", "hook event name (PostToolBatch, SessionEnd, UserPromptSubmit)")
 	ingest.Flags().BoolVar(&strict, "strict", false, "fail when stdin is empty (use from hooks)")
 	_ = ingest.MarkFlagRequired("event")
 

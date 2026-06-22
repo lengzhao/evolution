@@ -1,7 +1,22 @@
 You are archiving a Claude Code session for future skill evolution.
 
-## Recent traces (JSON)
+{{if .SessionSummary}}
+## Session summary
+{{.SessionSummary}}
+{{end}}
+
+{{if .HasUserTaskContext}}
+## Tasks (JSON)
+{{.TasksJSON}}
+{{else}}
+## Tasks
+(no user prompts captured for this session)
+{{end}}
+
+{{if .IncludeRawTraces}}
+## Recent traces (JSON, raw — debug)
 {{.TracesJSON}}
+{{end}}
 
 ## Instructions
 Summarize what was accomplished, what failed, and what might become a skill later.

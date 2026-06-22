@@ -17,6 +17,7 @@ func newReflectCmd() *cobra.Command {
 		dryRun         bool
 		force          bool
 		sessionID      string
+		turnIndex      int
 	)
 
 	cmd := &cobra.Command{
@@ -36,6 +37,7 @@ func newReflectCmd() *cobra.Command {
 				CheckThreshold: checkThreshold,
 				DryRun:         dryRun,
 				SessionID:      sessionID,
+				TurnIndex:      turnIndex,
 				Force:          force,
 			})
 		},
@@ -45,6 +47,7 @@ func newReflectCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print prompt without calling claude")
 	cmd.Flags().BoolVar(&force, "force", false, "allow overwriting user-authored skills")
 	cmd.Flags().StringVar(&sessionID, "session-id", "", "session to reflect on (default: most recent trace)")
+	cmd.Flags().IntVar(&turnIndex, "turn-index", -1, "reflect a single completed turn (turn mode)")
 	return cmd
 }
 

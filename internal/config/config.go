@@ -5,15 +5,20 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 const (
-	DefaultThreshold    = 15
-	DefaultMaxSkillSize = 15360
-	DefaultSkillsDir    = ".claude/skills"
-	DefaultHistoryDir   = ".claude/evolution/history"
-	DefaultDBPath       = ".claude/evolution/traces.db"
-	DefaultLogPath      = ".claude/evolution/evolution.log"
+	DefaultThreshold         = 15
+	DefaultMaxSkillSize      = 15360
+	DefaultMaxUserPromptSize = 4096
+	DefaultSkillsDir         = ".claude/skills"
+	DefaultHistoryDir        = ".claude/evolution/history"
+	DefaultDBPath            = ".claude/evolution/traces.db"
+	DefaultLogPath           = ".claude/evolution/evolution.log"
+
+	ReflectTriggerTurn      = "turn"
+	ReflectTriggerToolCount = "tool_count"
 )
 
 // Config holds evolution plugin settings.
@@ -21,13 +26,17 @@ type Config struct {
 	ProjectDir          string `json:"-"`
 	PluginRoot          string `json:"-"`
 	LogPath             string `json:"log_path"`
-	ToolCallThreshold   int    `json:"tool_call_threshold"`
+	ToolCallThreshold    int    `json:"tool_call_threshold"`
+	ReflectTriggerMode   string `json:"reflect_trigger_mode"`
+	MinToolsPerTurn      int    `json:"min_tools_per_turn"`
 	SkillsDir           string `json:"skills_dir"`
 	HistoryDir          string `json:"history_dir"`
 	DBPath              string `json:"db_path"`
-	MaxSkillSizeBytes         int    `json:"max_skill_size_bytes"`
-	ReflectOnSessionEnd       bool   `json:"reflect_on_session_end"`
-	AllowOverwriteUserSkills  bool   `json:"allow_overwrite_user_skills"`
+	MaxSkillSizeBytes        int  `json:"max_skill_size_bytes"`
+	MaxUserPromptBytes       int  `json:"max_user_prompt_bytes"`
+	ReflectOnSessionEnd      bool `json:"reflect_on_session_end"`
+	AllowOverwriteUserSkills bool `json:"allow_overwrite_user_skills"`
+	CaptureUserPrompts       bool `json:"capture_user_prompts"`
 }
 
 // Load reads config for the given project directory.
@@ -53,13 +62,17 @@ func Load(projectDir string) (*Config, error) {
 func defaultConfig(projectDir string) *Config {
 	return &Config{
 		ProjectDir:          projectDir,
-		ToolCallThreshold:   DefaultThreshold,
+		ToolCallThreshold:  DefaultThreshold,
+		ReflectTriggerMode: ReflectTriggerTurn,
+		MinToolsPerTurn:    0,
 		SkillsDir:           DefaultSkillsDir,
 		HistoryDir:          DefaultHistoryDir,
 		DBPath:              DefaultDBPath,
 		LogPath:             DefaultLogPath,
 		MaxSkillSizeBytes:   DefaultMaxSkillSize,
+		MaxUserPromptBytes:  DefaultMaxUserPromptSize,
 		ReflectOnSessionEnd: true,
+		CaptureUserPrompts:  true,
 	}
 }
 
@@ -88,12 +101,32 @@ func mergePluginSettings(cfg *Config, pluginRoot string) {
 		if _, ok := keys["allow_overwrite_user_skills"]; ok {
 			cfg.AllowOverwriteUserSkills = partial.AllowOverwriteUserSkills
 		}
+		if _, ok := keys["capture_user_prompts"]; ok {
+			cfg.CaptureUserPrompts = partial.CaptureUserPrompts
+		}
+		if _, ok := keys["reflect_trigger_mode"]; ok {
+			cfg.ReflectTriggerMode = partial.ReflectTriggerMode
+		}
 	}
+}
+
+// EffectiveMinToolsPerTurn returns the minimum tool traces required before reflecting a turn.
+func (c *Config) EffectiveMinToolsPerTurn() int {
+	if c.MinToolsPerTurn > 0 {
+		return c.MinToolsPerTurn
+	}
+	return c.ToolCallThreshold
 }
 
 func mergeConfig(dst, src *Config) {
 	if src.ToolCallThreshold > 0 {
 		dst.ToolCallThreshold = src.ToolCallThreshold
+	}
+	if src.ReflectTriggerMode != "" {
+		dst.ReflectTriggerMode = src.ReflectTriggerMode
+	}
+	if src.MinToolsPerTurn > 0 {
+		dst.MinToolsPerTurn = src.MinToolsPerTurn
 	}
 	if src.SkillsDir != "" {
 		dst.SkillsDir = src.SkillsDir
@@ -110,6 +143,9 @@ func mergeConfig(dst, src *Config) {
 	if src.MaxSkillSizeBytes > 0 {
 		dst.MaxSkillSizeBytes = src.MaxSkillSizeBytes
 	}
+	if src.MaxUserPromptBytes > 0 {
+		dst.MaxUserPromptBytes = src.MaxUserPromptBytes
+	}
 }
 
 func (c *Config) applyEnvOverrides() {
@@ -123,6 +159,12 @@ func (c *Config) applyEnvOverrides() {
 	}
 	if v := os.Getenv("EVOLUTION_DB_PATH"); v != "" {
 		c.DBPath = v
+	}
+	if v := os.Getenv("EVOLUTION_CAPTURE_PROMPTS"); v != "" {
+		c.CaptureUserPrompts = v == "1" || strings.EqualFold(v, "true")
+	}
+	if v := os.Getenv("EVOLUTION_REFLECT_TRIGGER"); v != "" {
+		c.ReflectTriggerMode = v
 	}
 }
 

@@ -12,8 +12,9 @@ import (
 
 // IngestResult summarizes a hook ingest operation.
 type IngestResult struct {
-	SessionID string
-	Count     int
+	SessionID   string
+	Count       int
+	ReflectTurn int // completed turn to reflect, or -1
 }
 
 func ingestEvent(ctx context.Context, cfg *config.Config, event string, body []byte) (IngestResult, error) {
@@ -51,6 +52,24 @@ func ingestEvent(ctx context.Context, cfg *config.Config, event string, body []b
 		}
 		result.SessionID = traces[0].SessionID
 		result.Count = len(traces)
+	case "UserPromptSubmit":
+		if !cfg.CaptureUserPrompts {
+			return IngestResult{}, nil
+		}
+		ev, err := hook.ParseUserPromptSubmit(body, cfg.MaxUserPromptBytes)
+		if err != nil {
+			return IngestResult{}, err
+		}
+		return ingestUserPrompt(ctx, cfg, s, ev.SessionID, ev.Prompt)
+	case "UserPromptExpansion":
+		if !cfg.CaptureUserPrompts {
+			return IngestResult{}, nil
+		}
+		ev, err := hook.ParseUserPromptExpansion(body, cfg.MaxUserPromptBytes)
+		if err != nil {
+			return IngestResult{}, err
+		}
+		return ingestUserPrompt(ctx, cfg, s, ev.SessionID, ev.Prompt)
 	case "SessionEnd":
 		summary, err := hook.ParseSessionEnd(body)
 		if err != nil {
@@ -67,6 +86,11 @@ func ingestEvent(ctx context.Context, cfg *config.Config, event string, body []b
 			return IngestResult{}, err
 		}
 		result.SessionID = summary.SessionID
+		turn, err := ingestSessionEndReflectTurn(ctx, cfg, s, summary.SessionID)
+		if err != nil {
+			return IngestResult{}, err
+		}
+		result.ReflectTurn = turn
 	default:
 		return IngestResult{}, exitErr("unsupported event: %s", event)
 	}

@@ -53,6 +53,7 @@ evolution list
 evolution rollback --skill <name>
 evolution evolve --skill <name> --iterations 5 [--dry-run]
 evolution prompt render reflect-incremental --traces-last 15
+evolution prompt render reflect-incremental --traces-last 15 --include-raw-traces
 evolution init
 ```
 
@@ -69,6 +70,8 @@ See [docs/RELEASING.md](docs/RELEASING.md) for publish workflow.
 ## Architecture
 
 See [architecture & flow doc](docs/ARCHITECTURE.md) (detailed, implementation-aligned).
+
+Hermes reference analysis: [docs/HERMES-SELF-EVOLUTION.md](docs/HERMES-SELF-EVOLUTION.md).
 
 Design spec: [docs/plans/2026-06-21-evolution-plugin-design.md](docs/plans/2026-06-21-evolution-plugin-design.md).
 

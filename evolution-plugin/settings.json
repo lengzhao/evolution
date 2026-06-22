@@ -5,6 +5,9 @@
     "history_dir": ".claude/evolution/history",
     "db_path": ".claude/evolution/traces.db",
     "max_skill_size_bytes": 15360,
+    "max_user_prompt_bytes": 4096,
+    "capture_user_prompts": true,
+    "reflect_trigger_mode": "turn",
     "reflect_on_session_end": true
   }
 }

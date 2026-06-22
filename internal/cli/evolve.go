@@ -6,8 +6,7 @@ import (
 	"github.com/lengzhao/evolution/internal/config"
 	"github.com/lengzhao/evolution/internal/evolve"
 	"github.com/lengzhao/evolution/internal/prompt"
-	"github.com/spf13/cobra"
-)
+	"github.com/spf13/cobra")
 
 func newEvolveCmd() *cobra.Command {
 	var (
@@ -48,7 +47,10 @@ func newEvolveCmd() *cobra.Command {
 }
 
 func newPromptCmd() *cobra.Command {
-	var tracesLast int
+	var (
+		tracesLast       int
+		includeRawTraces bool
+	)
 
 	cmd := &cobra.Command{
 		Use:   "prompt",
@@ -74,8 +76,8 @@ func newPromptCmd() *cobra.Command {
 				return err
 			}
 			w := newSkillWriter(cfg)
-			names, _ := w.List()
-			data, err := prompt.NewReflectData(traces, names, cfg.ToolCallThreshold)
+			summaries, _ := w.ListSummaries()
+			data, err := prompt.NewReflectData(traces, summaries, cfg.EffectiveMinToolsPerTurn(), "", includeRawTraces)
 			if err != nil {
 				return err
 			}
@@ -89,6 +91,7 @@ func newPromptCmd() *cobra.Command {
 		},
 	}
 	render.Flags().IntVar(&tracesLast, "traces-last", 15, "number of recent traces to include")
+	render.Flags().BoolVar(&includeRawTraces, "include-raw-traces", false, "include verbose raw traces JSON in output")
 	cmd.AddCommand(render)
 	return cmd
 }

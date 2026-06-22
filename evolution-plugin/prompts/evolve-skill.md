@@ -6,7 +6,12 @@ You are evolving an existing Claude Code skill using execution traces.
 ## Current SKILL.md
 {{.Content}}
 
-## Related traces (JSON)
+{{if .TasksJSON}}
+## Task context from traces (grouped)
+{{.TasksJSON}}
+{{end}}
+
+## Related traces (JSON, raw)
 {{.TracesJSON}}
 
 ## Instructions

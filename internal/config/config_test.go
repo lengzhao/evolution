@@ -22,6 +22,9 @@ func TestLoadDefaults(t *testing.T) {
 	if !cfg.ReflectOnSessionEnd {
 		t.Fatal("expected reflect_on_session_end default true")
 	}
+	if cfg.ReflectTriggerMode != ReflectTriggerTurn {
+		t.Fatalf("reflect trigger mode = %q, want %q", cfg.ReflectTriggerMode, ReflectTriggerTurn)
+	}
 }
 
 func TestLoadPluginSettings(t *testing.T) {

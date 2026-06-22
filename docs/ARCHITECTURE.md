@@ -239,47 +239,49 @@ Claude Code 只扫描 `.claude/skills/` 下的**直接子目录**（每个子目
 
 ### 4.1 Hook 事件解析 (`internal/hook`)
 
-Hook 从 stdin 接收 JSON。Claude Code 的 **PostToolBatch** payload 实际还包含 `transcript_path`、`cwd` 等会话上下文，但 **Phase 1 目前只持久化 tool call 摘要**，未采集用户消息/任务描述。
+Hook 从 stdin 接收 JSON。Claude Code 的 **PostToolBatch** / **UserPromptSubmit** payload 含 `transcript_path`、`cwd` 等；**P0 起**通过 `UserPromptSubmit` hook 采集用户 prompt，并在 ingest trace 时关联到 `session_turns`。
 
-#### 4.1.1 采集范围：理想 vs 现状
+#### 4.1.1 采集范围（P0 之后）
 
 ```mermaid
 flowchart LR
-    subgraph HookPayload["Claude Code Hook Payload（可用）"]
-        T[transcript_path 会话 transcript]
-        U[用户 prompt / 任务意图]
-        TC[tool_calls 批次结果]
+    subgraph HookPayload["Claude Code Hook Payload"]
+        T[transcript_path]
+        U[UserPromptSubmit.prompt]
+        TC[PostToolBatch.tool_calls]
         S[session_id / cwd]
     end
 
-    subgraph Current["Phase 1 实际入库"]
-        TR[traces: tool_name + input/output 摘要]
-        SS[sessions: summary 仅 SessionEnd]
+    subgraph Stored["已入库"]
+        ST[session_turns.user_prompt]
+        TR[traces + user_prompt + turn_index]
+        SS[sessions.summary / tool_count]
     end
 
-    subgraph Missing["未入库（reflect 看不到）"]
+    subgraph Missing["未入库"]
         T
-        U
+        A[assistant 回复全文]
+        SU[skill_used]
     end
 
+    U --> ST
+    ST --> TR
     TC --> TR
     S --> TR
     S --> SS
 ```
 
-**理想决策模型（任务驱动）：**
+**决策模型（任务驱动）：**
 
 ```mermaid
 flowchart TD
-    Task[用户任务 / prompt] --> Intent[任务意图与目标]
-    Intent --> Eval{tool 序列是否完成该任务?}
-    Traces[tool traces] --> Eval
-    Eval -->|可复用 workflow| Create[创建 skill]
-    Eval -->|已有 skill 可改进| Patch[更新 skill]
-    Eval -->|一次性 / 无模式| Skip[skip]
+    Task[用户 prompt] --> Eval{该 turn 的 tool 序列是否形成可复用 workflow?}
+    Traces[按 turn 分组的 traces] --> Eval
+    Eval -->|是| Create[create / patch skill]
+    Eval -->|否| Skip[skip]
 ```
 
-**现状（Phase 1）：** reflect 仅拿到最近 N 条 tool traces + 已有 skill 列表，**缺少触发这批 tool 的用户任务**，curator 只能从工具输入/输出反推意图，容易误判或漏判。
+reflect 输入为 **Tasks JSON**（按 turn 分组）+ skill 列表；`TracesJSON` 仅在 `--dry-run` 或 `prompt render --include-raw-traces` 时输出。
 
 #### 4.1.2 解析流程
 
@@ -287,60 +289,58 @@ flowchart TD
 flowchart TD
     A[Hook JSON] --> B{事件类型}
 
+    B -->|UserPromptSubmit| UPS[ParseUserPromptSubmit]
+    UPS --> ST[RecordUserPrompt → session_turns]
+    ST --> SESS[更新 sessions.current_turn_index]
+
     B -->|PostToolBatch| C[ParsePostToolBatch]
-    C --> C1["提取: session_id, tool_uses[]"]
-    C1 --> C2["忽略: transcript_path, cwd, 用户消息"]
-    C2 --> G[生成 Trace 列表]
+    C --> C1["tool_calls[] 或 tool_uses[]"]
+    C1 --> G[Trace 列表 + turn 上下文]
     G --> H[FilterSelfTraces]
-    H --> I[写入 traces 表]
+    H --> I[IngestTrace]
 
     B -->|SessionEnd| D[ParseSessionEnd]
-    D --> D1["提取: session_id, summary"]
-    D1 --> K[EndSession 写入 sessions 表]
+    D --> K[EndSession + 可选 archive reflect]
 
-    I -.->|未关联| TaskGap["⚠️ 无 user_prompt / task 字段"]
+    UPS -.->|fail-open| LOG1[错误写 log，exit 0]
+    I -.->|fail-open| LOG2[错误写 log，exit 0]
 ```
 
-**PostToolBatch — Hook 提供 vs 我们解析：**
+**Hook 可靠性（P0.1）：** `UserPromptSubmit` / `SessionEnd` / `PostToolBatch` 采集失败时 **永远 exit 0**，避免阻塞 Claude Code 会话（UserPromptSubmit 失败会 reject 用户 prompt）。
 
-| 字段 | Hook 是否提供 | Phase 1 是否入库 |
-|------|---------------|------------------|
+**PostToolBatch — 字段入库：**
+
+| 字段 | Hook 提供 | 是否入库 |
+|------|-----------|----------|
 | `session_id` | ✅ | ✅ |
-| `transcript_path` | ✅ | ❌ 未读取 |
+| `transcript_path` | ✅ | ❌（P2 可选索引） |
 | `cwd` | ✅ | ❌ |
-| `tool_calls[]` / `tool_uses[]` | ✅ | ✅（摘要截断 500 字符） |
-| 用户 prompt / 任务描述 | ✅（在 transcript 中） | ❌ |
+| `tool_calls[]` / `tool_uses[]` | ✅ | ✅（摘要 ≤500 字符） |
+| 用户 prompt | ✅（UserPromptSubmit） | ✅ → `session_turns` + `traces.user_prompt` |
+
+**Turn 关联规则：** trace ingest 时读取 `sessions.current_turn_index`；若无有效 turn（`turn_index < 0` 或无 prompt），trace 保持 `turn_index = -1`，不冒充 turn 0。
 
 **SessionEnd：**
 
 | 字段 | 说明 |
 |------|------|
 | `session_id` | 会话 ID |
-| `summary` | Claude 生成的会话摘要（若有）→ 写入 `sessions.summary`，archive reflect 时仍**未**与 traces 按 turn 对齐 |
+| `summary` | 会话摘要 → `sessions.summary`；archive reflect 与 Tasks JSON 一并传入 |
 
-**每条 trace 记录：** `tool_name`, `input_summary`, `output_summary`, `success`（无 `user_prompt`、`task`、`turn` 对应的用户消息）
+**每条 trace：** `tool_name`, `input_summary`, `output_summary`, `success`, `user_prompt`, `turn_index`
 
-**自引用过滤**（`FilterSelfTraces`）：排除 evolution 自身触发的 tool call，防止无限循环。
+**自引用过滤：** `FilterSelfTraces` / `IsSelfReferentialPrompt` 排除 evolution 自身触发的采集。
 
 #### 4.1.3 对 reflect 的影响
 
-当前 `reflect-incremental.md` 的输入只有：
+- **输入：** Tasks JSON + evolution skill 摘要 JSON（`name` + `description` 截断）+ archive 模式的 session summary
+- **触发（P1）：** 默认 `reflect_trigger_mode: turn` — 在 **turn 结束**（下一条 `UserPromptSubmit` / `UserPromptExpansion` 或 `SessionEnd`）时，若该 turn 工具数 ≥ `min_tools_per_turn`（默认等于 `tool_call_threshold`），对该 turn 做 incremental reflect；`sessions.last_reflect_turn_index` 防重复
+- **legacy：** `reflect_trigger_mode: tool_count` 时仍可在 PostToolBatch 按全局 tool count 触发
+- **无任务上下文时：** `HasUserTaskContext=false`，prompt 提示 curator 谨慎从 tool 模式推断
 
-```
-Recent traces (JSON)  +  Existing skills list
-```
+**Slash command 采集（P1）：** `UserPromptExpansion` hook 写入 turn prompt（与 Submit 去重）；见 [2026-06-22-p1-turn-trigger.md](./plans/2026-06-22-p1-turn-trigger.md)
 
-没有「用户想做什么」。因此：
-
-- **阈值触发**（每 15 次 tool call）是机械计数，不保证对应一个完整任务
-- **是否 create/patch** 由 `claude -p` 从 tool 模式猜测，而非基于明确任务边界
-- SessionEnd 的 `summary` 有任务级信息，但 incremental reflect 路径用不到
-
-**后续改进方向（P2）：**
-
-1. 入库 `transcript_path` 或在 `UserPromptSubmit` hook 采集 user message
-2. traces 增加 `user_prompt` / `task_summary` 字段，与 tool batch 关联
-3. reflect prompt 改为「任务 + traces」联合判断，而非纯 tool 序列
+**后续：** eval gate — 见 [HERMES-SELF-EVOLUTION.md](./HERMES-SELF-EVOLUTION.md)
 
 ### 4.2 Reflect Runner (`internal/reflect`)
 
@@ -355,7 +355,7 @@ Recent traces (JSON)  +  Existing skills list
 7. 解析 JSON action，调用 `skill.Writer.Apply`
 8. 记录 `skill_versions` 到 DB
 
-> **注意：** 步骤 4–5 目前**不含用户任务上下文**（见 §4.1.3）。curator 只能从 tool 输入/输出推断是否值得沉淀为 skill。
+> 步骤 4–5 使用 **Tasks JSON**（按 user turn 分组）；原始 TracesJSON 仅 dry-run 调试时包含（见 P0.1）。
 
 **Claude 期望的 JSON 输出：**
 
@@ -844,14 +844,14 @@ evolution init      # 创建 .claude/evolution/ 目录和 traces.db
 | Phase | 内容 | 状态 |
 |-------|------|------|
 | **P1 MVP** | trace 采集、incremental reflect、skills 写入、rollback | ✅ 已实现 |
-| **P2** | 任务上下文采集（transcript / UserPromptSubmit）、eval gate、MCP tools | 🔄 evolve 基础版已实现，任务驱动 reflect 待完善 |
+| **P2** | eval gate、MCP tools | 🔄 evolve 基础版已实现；**P0 任务上下文** ✅ 已实现 |
 | **P3** | skill 去重/curator 清理、跨项目共享、git PR 模式 | 📋 规划中 |
 
 ### 13.2 当前已知限制
 
 | 限制 | 说明 |
 |------|------|
-| **无任务上下文** | 只存 tool traces，未采集用户 prompt；reflect 无法基于「任务是否完成/可复用」精确判断，只能从 tool 模式推测 |
+| **无 assistant 上下文 / skill_used** | 仅有 user prompt + tool 摘要；未解析 transcript |
 | 仅进化 SKILL.md | 不涉及 rules、hooks、MCP 描述 |
 | evolve 无 eval gate | 当前为简单迭代取最后候选，无 pareto 筛选 |
 | rollback 仅最近 snapshot | 不支持 `--to <timestamp>` 指定版本 |
@@ -860,6 +860,8 @@ evolution init      # 创建 .claude/evolution/ 目录和 traces.db
 
 ### 13.3 相关文档
 
+- [Hermes Agent 自我进化参考分析](./HERMES-SELF-EVOLUTION.md)
+- [P0：任务上下文采集方案](./plans/2026-06-22-p0-task-context-collection.md)
 - [设计文档（原始 spec）](./plans/2026-06-21-evolution-plugin-design.md)
 - [发布流程](./RELEASING.md)
 - [README](../README.md)
